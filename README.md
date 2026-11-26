@@ -2,7 +2,7 @@
 
 **Offline, zero-dependency semantic diff for JSON, YAML, and `.env` files — packed into a single HTML file.**
 
-**[🌐 Live Demo](https:// + razvedchik-dev.github.io/safe-config-diff/)** • **[📄 MIT License](LICENSE)**
+**[🌐 Live Demo](https://razvedchik-dev.github.io/safe-config-diff/)** • **[📄 MIT License](LICENSE)**
 
 ![Demo](screenshot.png)
 

@@ -2,8 +2,8 @@
 
 **Offline, zero-dependency semantic diff for JSON, YAML, and `.env` files — packed into a single HTML file.**
 
-[![Live Demo](https://shields.io)](https://github.io)
-[![License: MIT](https://shields.io)](LICENSE)
+[![Live Demo](https://img.shields.io/badge/demo-live-brightgreen)](https://razvedchik-dev.github.io/safe-config-diff/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 ![Demo](screenshot.png)
 
@@ -23,6 +23,6 @@
 - **📦 True Single-File:** Download `index.html` and run it offline anytime.
 
 ## 🚀 How to use
-1. Open the **[Live Demo](https://github.io)**.
+1. Open the **[Live Demo](https://razvedchik-dev.github.io/safe-config-diff/)**.
 2. Paste your configs on the left and right.
 3. Check **Mask secrets** before taking a screenshot to share with your team.

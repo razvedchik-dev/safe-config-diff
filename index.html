@@ -1,0 +1,825 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline';" />
+  <title>Safe Config Diff — 100% Offline Semantic Diff &amp; Secret Masker</title>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --panel: #161b22;
+      --border: #30363d;
+      --text: #c9d1d9;
+      --muted: #8b949e;
+      --accent: #58a6ff;
+      --add-bg: rgba(46, 160, 67, 0.15);
+      --add-text: #3fb950;
+      --del-bg: rgba(248, 81, 73, 0.15);
+      --del-text: #f85149;
+      --mod-bg: rgba(210, 153, 34, 0.15);
+      --mod-text: #d29922;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 20px;
+      line-height: 1.5;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 16px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    h1 { font-size: 1.25rem; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+    .badge {
+      font-size: 0.75rem;
+      background: rgba(63, 185, 80, 0.15);
+      color: var(--add-text);
+      border: 1px solid rgba(63, 185, 80, 0.4);
+      padding: 2px 8px;
+      border-radius: 12px;
+      font-weight: 500;
+    }
+
+    .badge-format {
+      background: rgba(88, 166, 255, 0.15);
+      color: var(--accent);
+      border-color: rgba(88, 166, 255, 0.4);
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      align-items: center;
+      background: var(--panel);
+      padding: 10px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      margin-bottom: 16px;
+      font-size: 0.875rem;
+    }
+
+    label.toggle {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    button {
+      background: #21262d;
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 5px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.8rem;
+      transition: 0.15s;
+    }
+
+    button:hover { background: #30363d; border-color: #8b949e; }
+    button:active { transform: translateY(1px); }
+
+    .editors {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+
+    @media (max-width: 768px) { .editors { grid-template-columns: 1fr; } }
+
+    .editor-box {
+      display: flex;
+      flex-direction: column;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      transition: border-color 0.15s, box-shadow 0.15s;
+      position: relative;
+    }
+
+    .editor-box.drag-over {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(88, 166, 255, 0.25);
+    }
+
+    .editor-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 12px;
+      background: #1c2128;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .file-info {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .file-name {
+      color: var(--text);
+      font-family: monospace;
+      font-size: 0.75rem;
+      background: rgba(139, 148, 158, 0.15);
+      padding: 1px 6px;
+      border-radius: 4px;
+    }
+
+    .format-tag {
+      font-family: monospace;
+      color: var(--accent);
+      font-weight: bold;
+    }
+
+    textarea {
+      width: 100%;
+      height: 260px;
+      background: transparent;
+      color: var(--text);
+      border: none;
+      padding: 12px;
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+      font-size: 0.85rem;
+      resize: vertical;
+      outline: none;
+      transition: filter 0.2s ease;
+    }
+
+    textarea.safe-blur {
+      filter: blur(5px);
+      user-select: none;
+    }
+
+    textarea.safe-blur:focus {
+      filter: none;
+      user-select: auto;
+    }
+
+    .error-msg {
+      color: var(--del-text);
+      font-size: 0.8rem;
+      padding: 6px 12px;
+      background: var(--del-bg);
+      display: none;
+    }
+
+    .results {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    .results-header {
+      padding: 10px 14px;
+      background: #1c2128;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 0.875rem;
+    }
+
+    .results-right {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 14px;
+    }
+
+    .export-actions {
+      display: flex;
+      gap: 6px;
+    }
+
+    .stats { display: flex; gap: 12px; font-family: monospace; font-size: 0.8rem; }
+    .stat-add { color: var(--add-text); }
+    .stat-del { color: var(--del-text); }
+    .stat-mod { color: var(--mod-text); }
+
+    .diff-list {
+      font-family: "SFMono-Regular", Consolas, monospace;
+      font-size: 0.85rem;
+    }
+
+    .diff-row {
+      display: grid;
+      grid-template-columns: 28px minmax(200px, 1fr) 2fr;
+      padding: 8px 14px;
+      border-bottom: 1px solid rgba(48, 54, 61, 0.5);
+      align-items: baseline;
+      word-break: break-all;
+    }
+
+    .diff-row:last-child { border-bottom: none; }
+    .diff-add { background: var(--add-bg); }
+    .diff-del { background: var(--del-bg); }
+    .diff-mod { background: var(--mod-bg); }
+
+    .diff-sign { font-weight: bold; }
+    .diff-add .diff-sign { color: var(--add-text); }
+    .diff-del .diff-sign { color: var(--del-text); }
+    .diff-mod .diff-sign { color: var(--mod-text); }
+
+    .diff-key { color: #e6edf3; font-weight: 600; padding-right: 12px; }
+    .val-old { color: var(--del-text); text-decoration: line-through; opacity: 0.85; }
+    .val-new { color: var(--add-text); }
+    .arrow { color: var(--muted); margin: 0 8px; }
+
+    .empty-state {
+      padding: 32px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>
+      🛡️ Safe Config Diff
+      <span class="badge">🔒 100% Offline • CSP Locked</span>
+      <span class="badge badge-format">.env ↔ JSON ↔ YAML</span>
+    </h1>
+    <div style="display:flex; gap:8px;">
+      <button onclick="loadDemo()">Load Demo</button>
+      <button onclick="clearAll()">Clear</button>
+    </div>
+  </header>
+
+  <div class="controls">
+    <label class="toggle">
+      <input type="checkbox" id="looseTypes" checked onchange="runDiff()" />
+      Ignore type differences (<code>"8080"</code> == <code>8080</code>)
+    </label>
+    <label class="toggle">
+      <input type="checkbox" id="maskSecrets" onchange="runDiff()" />
+      🛡️ Mask secrets (Safe Screenshot Mode)
+    </label>
+    <label class="toggle">
+      <input type="checkbox" id="showUnchanged" onchange="runDiff()" />
+      Show unchanged keys
+    </label>
+  </div>
+
+  <div class="editors">
+    <div class="editor-box" id="boxLeft">
+      <div class="editor-header">
+        <div class="file-info">
+          <span>Original Config (Left)</span>
+          <span class="file-name" id="nameLeft" style="display:none;"></span>
+        </div>
+        <span class="format-tag" id="fmtLeft">AUTO</span>
+      </div>
+      <textarea id="inputLeft" placeholder="Paste JSON, YAML, .env — or drop a file here..." oninput="handleManualInput('Left')"></textarea>
+      <div class="error-msg" id="errLeft"></div>
+    </div>
+
+    <div class="editor-box" id="boxRight">
+      <div class="editor-header">
+        <div class="file-info">
+          <span>Modified Config (Right)</span>
+          <span class="file-name" id="nameRight" style="display:none;"></span>
+        </div>
+        <span class="format-tag" id="fmtRight">AUTO</span>
+      </div>
+      <textarea id="inputRight" placeholder="Paste JSON, YAML, .env — or drop a file here..." oninput="handleManualInput('Right')"></textarea>
+      <div class="error-msg" id="errRight"></div>
+    </div>
+  </div>
+
+  <div class="results">
+    <div class="results-header">
+      <strong>Semantic Diff Output</strong>
+      <div class="results-right">
+        <div class="stats" id="stats"></div>
+        <div class="export-actions" id="exportActions" style="display:none;">
+          <button id="btnCopyMd" onclick="copyDiff('md')">📋 Copy Markdown</button>
+          <button id="btnCopyJson" onclick="copyDiff('json')">📋 Copy JSON</button>
+        </div>
+      </div>
+    </div>
+    <div class="diff-list" id="diffOutput">
+      <div class="empty-state">Paste configs or drag &amp; drop files into both editors to compare semantically</div>
+    </div>
+  </div>
+
+  <script>
+    window.fetch = function() {
+      return Promise.reject(new Error("Offline mode enforced"));
+    };
+    window.XMLHttpRequest = function() {
+      throw new Error("Offline mode enforced");
+    };
+    if (navigator.sendBeacon) {
+      navigator.sendBeacon = function() { return false; };
+    }
+
+    var SECRET_KEY_REGEX = /(key|secret|pass|password|token|auth|pwd|private|credential|jwt|bearer)/i;
+    var SECRET_VAL_REGEX = /^(sk-[a-zA-Z0-9_-]{10,}|gh[pousr]_[a-zA-Z0-9]{10,}|AKIA[0-9A-Z]{16}|eyJ[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+)$/;
+    var URI_CRED_REGEX = /([a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^:\s]+:)([^@\s]+)(@)/g;
+    var lastDiffItems = [];
+
+    function stripOuterQuotes(str) {
+      if (str.length >= 2) {
+        var first = str.charCodeAt(0);
+        var last = str.charCodeAt(str.length - 1);
+        if ((first === 34 && last === 34) || (first === 39 && last === 39)) {
+          return str.slice(1, -1);
+        }
+      }
+      return str;
+    }
+
+    function stripYamlComment(line) {
+      var inSingle = false;
+      var inDouble = false;
+      for (var i = 0; i < line.length; i++) {
+        var ch = line[i];
+        if (ch === "'" && !inDouble) inSingle = !inSingle;
+        else if (ch === '"' && !inSingle) inDouble = !inDouble;
+        else if (ch === "#" && !inSingle && !inDouble) {
+          if (i === 0 || /\s/.test(line[i - 1])) {
+            return line.slice(0, i);
+          }
+        }
+      }
+      return line;
+    }
+
+    function parseScalar(val) {
+      var trimmed = val.trim();
+      var unquoted = stripOuterQuotes(trimmed);
+      if (unquoted !== trimmed) {
+        return unquoted;
+      }
+      if (trimmed === "true") return true;
+      if (trimmed === "false") return false;
+      if (trimmed === "null" || trimmed === "~") return null;
+      if (trimmed !== "" && !isNaN(Number(trimmed))) return Number(trimmed);
+      return trimmed;
+    }
+
+    function parseEnv(text) {
+      var res = {};
+      var lines = text.split(/\r?\n/);
+      for (var i = 0; i < lines.length; i++) {
+        var line = lines[i].trim();
+        if (!line || line.charCodeAt(0) === 35) continue;
+        if (line.indexOf("export ") === 0) line = line.slice(7).trim();
+        var eqIdx = line.indexOf("=");
+        if (eqIdx === -1) throw new Error("Invalid ENV line: " + line);
+        var key = line.slice(0, eqIdx).trim();
+        var val = line.slice(eqIdx + 1).trim();
+        var firstCode = val.charCodeAt(0);
+        if (firstCode !== 34 && firstCode !== 39) {
+          var hashIdx = val.indexOf(" #");
+          if (hashIdx !== -1) val = val.slice(0, hashIdx).trim();
+        }
+        res[key] = parseScalar(val);
+      }
+      return res;
+    }
+
+    function parseYaml(text) {
+      var lines = text.split(/\r?\n/);
+      var root = {};
+      var stack = [{ indent: -1, obj: root }];
+
+      for (var i = 0; i < lines.length; i++) {
+        var raw = lines[i];
+        var stripped = stripYamlComment(raw);
+        if (!stripped.trim()) continue;
+
+        var indent = raw.search(/\S/);
+        var content = stripped.trim();
+
+        while (stack.length > 1 && indent <= stack[stack.length - 1].indent) {
+          stack.pop();
+        }
+        var parent = stack[stack.length - 1].obj;
+
+        if (content.indexOf("- ") === 0) {
+          if (!Array.isArray(parent)) {
+            throw new Error("Invalid list structure at line " + (i + 1));
+          }
+          parent.push(parseScalar(content.slice(2)));
+          continue;
+        }
+
+        var colonIdx = content.indexOf(":");
+        if (colonIdx === -1) {
+          throw new Error("YAML syntax error at line " + (i + 1) + ": " + content);
+        }
+
+        var key = stripOuterQuotes(content.slice(0, colonIdx).trim());
+        var rest = content.slice(colonIdx + 1).trim();
+
+        if (rest === "") {
+          var nextIsArray = false;
+          for (var j = i + 1; j < lines.length; j++) {
+            var nextTrim = stripYamlComment(lines[j]).trim();
+            if (nextTrim) {
+              nextIsArray = nextTrim.indexOf("- ") === 0;
+              break;
+            }
+          }
+          var child = nextIsArray ? [] : {};
+          parent[key] = child;
+          stack.push({ indent: indent, obj: child });
+        } else if (rest.charCodeAt(0) === 91 && rest.charCodeAt(rest.length - 1) === 93) {
+          var inner = rest.slice(1, -1).trim();
+          parent[key] = inner === "" ? [] : inner.split(",").map(function(item) {
+            return parseScalar(item);
+          });
+        } else {
+          parent[key] = parseScalar(rest);
+        }
+      }
+      return root;
+    }
+
+    function autoParse(text) {
+      var trimmed = text.trim();
+      if (!trimmed) return { data: null, format: "EMPTY" };
+
+      var first = trimmed.charCodeAt(0);
+      if (first === 123 || first === 91) {
+        return { data: JSON.parse(trimmed), format: "JSON" };
+      }
+
+      var rawLines = trimmed.split(/\r?\n/);
+      var nonCommentLines = [];
+      for (var i = 0; i < rawLines.length; i++) {
+        var l = rawLines[i].trim();
+        if (l && l.charCodeAt(0) !== 35) nonCommentLines.push(l);
+      }
+
+      var looksLikeEnv = nonCommentLines.length > 0 && nonCommentLines.every(function(l) {
+        return /^[a-zA-Z_][a-zA-Z0-9_.]*\s*=/.test(l.replace(/^export\s+/, ""));
+      });
+
+      if (looksLikeEnv) {
+        return { data: parseEnv(trimmed), format: "ENV" };
+      }
+
+      return { data: parseYaml(trimmed), format: "YAML" };
+    }
+
+    function flattenObject(obj, prefix, res) {
+      prefix = prefix || "";
+      res = res || {};
+      if (obj === null || typeof obj !== "object") {
+        res[prefix || "root"] = obj;
+        return res;
+      }
+      if (Array.isArray(obj)) {
+        if (obj.length === 0) res[prefix] = [];
+        for (var i = 0; i < obj.length; i++) {
+          flattenObject(obj[i], prefix + "[" + i + "]", res);
+        }
+        return res;
+      }
+      var keys = Object.keys(obj).sort();
+      if (keys.length === 0 && prefix) {
+        res[prefix] = {};
+        return res;
+      }
+      for (var j = 0; j < keys.length; j++) {
+        var k = keys[j];
+        var path = prefix ? prefix + "." + k : k;
+        flattenObject(obj[k], path, res);
+      }
+      return res;
+    }
+
+    function isEqual(a, b, loose) {
+      if (a === b) return true;
+      if (loose && a !== null && b !== null && typeof a !== "object" && typeof b !== "object") {
+        return String(a) === String(b);
+      }
+      return JSON.stringify(a) === JSON.stringify(b);
+    }
+
+    function maskSecretString(str) {
+      if (str.length > 8) {
+        return str.slice(0, 4) + "••••••••" + str.slice(-4);
+      }
+      return "••••••••";
+    }
+
+    function getMaskedRawValue(val, key, mask) {
+      if (!mask || val === null || val === "" || val === undefined) {
+        return val;
+      }
+      var strVal = String(val);
+
+      if (URI_CRED_REGEX.test(strVal)) {
+        URI_CRED_REGEX.lastIndex = 0;
+        return strVal.replace(URI_CRED_REGEX, "$1••••••••$3");
+      }
+
+      if (SECRET_KEY_REGEX.test(key) || SECRET_VAL_REGEX.test(strVal)) {
+        return maskSecretString(strVal);
+      }
+      return val;
+    }
+
+    function formatValue(val, key, mask) {
+      if (val === undefined) return "undefined";
+      return JSON.stringify(getMaskedRawValue(val, key, mask));
+    }
+
+    function escapeHtml(str) {
+      return str
+        .split("&").join("&amp;")
+        .split("<").join("&lt;")
+        .split(">").join("&gt;")
+        .split(String.fromCharCode(34)).join("&quot;")
+        .split(String.fromCharCode(39)).join("&#39;");
+    }
+
+    function handleManualInput(side) {
+      var nameEl = document.getElementById("name" + side);
+      if (nameEl) nameEl.style.display = "none";
+      runDiff();
+    }
+
+    function setupDragAndDrop(side) {
+      var box = document.getElementById("box" + side);
+      var textarea = document.getElementById("input" + side);
+      var nameEl = document.getElementById("name" + side);
+
+      ["dragenter", "dragover"].forEach(function(evtName) {
+        box.addEventListener(evtName, function(e) {
+          e.preventDefault();
+          e.stopPropagation();
+          box.classList.add("drag-over");
+        });
+      });
+
+      ["dragleave", "drop"].forEach(function(evtName) {
+        box.addEventListener(evtName, function(e) {
+          e.preventDefault();
+          e.stopPropagation();
+          box.classList.remove("drag-over");
+        });
+      });
+
+      box.addEventListener("drop", function(e) {
+        var files = e.dataTransfer && e.dataTransfer.files;
+        if (!files || files.length === 0) return;
+        var file = files[0];
+        var reader = new FileReader();
+        reader.onload = function(ev) {
+          textarea.value = ev.target.result;
+          nameEl.textContent = "📄 " + file.name;
+          nameEl.style.display = "inline-block";
+          runDiff();
+        };
+        reader.readAsText(file);
+      });
+    }
+
+    function runDiff() {
+      var leftEl = document.getElementById("inputLeft");
+      var rightEl = document.getElementById("inputRight");
+      var mask = document.getElementById("maskSecrets").checked;
+
+      leftEl.classList.toggle("safe-blur", mask);
+      rightEl.classList.toggle("safe-blur", mask);
+
+      var leftRaw = leftEl.value;
+      var rightRaw = rightEl.value;
+      var errLeft = document.getElementById("errLeft");
+      var errRight = document.getElementById("errRight");
+      var fmtLeft = document.getElementById("fmtLeft");
+      var fmtRight = document.getElementById("fmtRight");
+      var output = document.getElementById("diffOutput");
+      var statsEl = document.getElementById("stats");
+      var exportActions = document.getElementById("exportActions");
+
+      errLeft.style.display = "none";
+      errRight.style.display = "none";
+      lastDiffItems = [];
+
+      var leftParsed, rightParsed;
+
+      try {
+        leftParsed = autoParse(leftRaw);
+        fmtLeft.textContent = leftParsed.format;
+      } catch (e) {
+        errLeft.textContent = "Parse error: " + e.message;
+        errLeft.style.display = "block";
+        fmtLeft.textContent = "ERROR";
+        exportActions.style.display = "none";
+        return;
+      }
+
+      try {
+        rightParsed = autoParse(rightRaw);
+        fmtRight.textContent = rightParsed.format;
+      } catch (e) {
+        errRight.textContent = "Parse error: " + e.message;
+        errRight.style.display = "block";
+        fmtRight.textContent = "ERROR";
+        exportActions.style.display = "none";
+        return;
+      }
+
+      if (!leftParsed.data || !rightParsed.data) {
+        statsEl.innerHTML = "";
+        exportActions.style.display = "none";
+        output.innerHTML = "<div class='empty-state'>Paste configs or drag &amp; drop files into both editors to compare semantically</div>";
+        return;
+      }
+
+      var flatLeft = flattenObject(leftParsed.data);
+      var flatRight = flattenObject(rightParsed.data);
+      var keySet = new Set(Object.keys(flatLeft).concat(Object.keys(flatRight)));
+      var allKeys = Array.from(keySet).sort();
+
+      var loose = document.getElementById("looseTypes").checked;
+      var showUnchanged = document.getElementById("showUnchanged").checked;
+
+      var added = 0, removed = 0, modified = 0, unchanged = 0;
+      var rows = [];
+
+      for (var i = 0; i < allKeys.length; i++) {
+        var key = allKeys[i];
+        var inLeft = Object.prototype.hasOwnProperty.call(flatLeft, key);
+        var inRight = Object.prototype.hasOwnProperty.call(flatRight, key);
+
+        if (!inLeft && inRight) {
+          added++;
+          var rawAdd = getMaskedRawValue(flatRight[key], key, mask);
+          lastDiffItems.push({ type: "added", key: key, newValue: rawAdd });
+          var valAdd = escapeHtml(JSON.stringify(rawAdd));
+          rows.push(
+            "<div class='diff-row diff-add'>" +
+              "<span class='diff-sign'>+</span>" +
+              "<span class='diff-key'>" + escapeHtml(key) + "</span>" +
+              "<span class='val-new'>" + valAdd + "</span>" +
+            "</div>"
+          );
+        } else if (inLeft && !inRight) {
+          removed++;
+          var rawDel = getMaskedRawValue(flatLeft[key], key, mask);
+          lastDiffItems.push({ type: "removed", key: key, oldValue: rawDel });
+          var valDel = escapeHtml(JSON.stringify(rawDel));
+          rows.push(
+            "<div class='diff-row diff-del'>" +
+              "<span class='diff-sign'>−</span>" +
+              "<span class='diff-key'>" + escapeHtml(key) + "</span>" +
+              "<span class='val-old'>" + valDel + "</span>" +
+            "</div>"
+          );
+        } else if (!isEqual(flatLeft[key], flatRight[key], loose)) {
+          modified++;
+          var rawOld = getMaskedRawValue(flatLeft[key], key, mask);
+          var rawNew = getMaskedRawValue(flatRight[key], key, mask);
+          lastDiffItems.push({ type: "modified", key: key, oldValue: rawOld, newValue: rawNew });
+          var oldVal = escapeHtml(JSON.stringify(rawOld));
+          var newVal = escapeHtml(JSON.stringify(rawNew));
+          rows.push(
+            "<div class='diff-row diff-mod'>" +
+              "<span class='diff-sign'>~</span>" +
+              "<span class='diff-key'>" + escapeHtml(key) + "</span>" +
+              "<span><span class='val-old'>" + oldVal + "</span><span class='arrow'>→</span><span class='val-new'>" + newVal + "</span></span>" +
+            "</div>"
+          );
+        } else {
+          unchanged++;
+          if (showUnchanged) {
+            var valUnch = escapeHtml(formatValue(flatLeft[key], key, mask));
+            rows.push(
+              "<div class='diff-row'>" +
+                "<span class='diff-sign' style='color:var(--muted)'>=</span>" +
+                "<span class='diff-key' style='color:var(--muted)'>" + escapeHtml(key) + "</span>" +
+                "<span style='color:var(--muted)'>" + valUnch + "</span>" +
+              "</div>"
+            );
+          }
+        }
+      }
+
+      statsEl.innerHTML =
+        "<span class='stat-add'>+" + added + " added</span>" +
+        "<span class='stat-del'>−" + removed + " removed</span>" +
+        "<span class='stat-mod'>~" + modified + " modified</span>" +
+        "<span style='color:var(--muted)'>=" + unchanged + " unchanged</span>";
+
+      exportActions.style.display = lastDiffItems.length > 0 ? "flex" : "none";
+
+      if (rows.length === 0) {
+        output.innerHTML = "<div class='empty-state'>✅ Configs are semantically identical!</div>";
+      } else {
+        output.innerHTML = rows.join("");
+      }
+    }
+
+    function copyDiff(format) {
+      if (lastDiffItems.length === 0) return;
+      var text = "";
+
+      if (format === "json") {
+        text = JSON.stringify(lastDiffItems, null, 2);
+      } else {
+        var lines = ["### Semantic Config Diff", ""];
+        for (var i = 0; i < lastDiffItems.length; i++) {
+          var item = lastDiffItems[i];
+          if (item.type === "added") {
+            lines.push("- `+` **" + item.key + "**: `" + JSON.stringify(item.newValue) + "`");
+          } else if (item.type === "removed") {
+            lines.push("- `-` **" + item.key + "**: ~~`" + JSON.stringify(item.oldValue) + "`~~");
+          } else if (item.type === "modified") {
+            lines.push("- `~` **" + item.key + "**: `" + JSON.stringify(item.oldValue) + "` → `" + JSON.stringify(item.newValue) + "`");
+          }
+        }
+        text = lines.join("\n");
+      }
+
+      var btnId = format === "json" ? "btnCopyJson" : "btnCopyMd";
+      var btn = document.getElementById(btnId);
+      var origLabel = btn.textContent;
+
+      navigator.clipboard.writeText(text).then(function() {
+        btn.textContent = "✅ Copied!";
+        setTimeout(function() {
+          btn.textContent = origLabel;
+        }, 1500);
+      });
+    }
+
+    function loadDemo() {
+      document.getElementById("nameLeft").style.display = "none";
+      document.getElementById("nameRight").style.display = "none";
+
+      document.getElementById("inputLeft").value =
+        "# Legacy staging.yaml (shuffled keys)\n" +
+        "legacy_feature_flag: true\n" +
+        "api:\n" +
+        "  API_KEY: sk-live-9876543210abcdef\n" +
+        "  timeout_ms: 3000\n" +
+        "database:\n" +
+        "  url: postgres://admin:SuperSecretPass@10.0.0.12:5432/billing\n" +
+        "  port: 5432\n" +
+        "  ssl: false\n" +
+        "app_name: billing-service";
+
+      document.getElementById("inputRight").value = JSON.stringify({
+        database: {
+          ssl: false,
+          url: "postgres://admin:NewProdPass99@10.0.0.15:5432/billing",
+          port: "5432"
+        },
+        redis: {
+          url: "redis://cache.internal:6379"
+        },
+        app_name: "billing-service",
+        api: {
+          timeout_ms: 5000,
+          API_KEY: "sk-live-9876543210abcdef"
+        }
+      }, null, 2);
+
+      runDiff();
+    }
+
+    function clearAll() {
+      document.getElementById("inputLeft").value = "";
+      document.getElementById("inputRight").value = "";
+      document.getElementById("nameLeft").style.display = "none";
+      document.getElementById("nameRight").style.display = "none";
+      runDiff();
+    }
+
+    setupDragAndDrop("Left");
+    setupDragAndDrop("Right");
+  </script>
+</body>
+</html>
